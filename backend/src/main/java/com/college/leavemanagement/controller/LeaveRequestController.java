@@ -2,9 +2,7 @@
 package com.college.leavemanagement.controller;
 
 import java.time.LocalDate;
-import java.time.format.DateTimeParseException;
 import java.util.List;
-import java.util.Map;
 
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -17,7 +15,14 @@ import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.server.ResponseStatusException;
 
+import com.college.leavemanagement.dto.AdminLeaveRequestResponse;
+import com.college.leavemanagement.dto.LeaveRequestCreateRequest;
+import com.college.leavemanagement.dto.LeaveRequestCreatedResponse;
+import com.college.leavemanagement.dto.LeaveRequestResponse;
+import com.college.leavemanagement.dto.LeaveStatusUpdateRequest;
+import com.college.leavemanagement.dto.StatusUpdateResponse;
 import com.college.leavemanagement.entity.AppUser;
 import com.college.leavemanagement.entity.LeaveRequest;
 import com.college.leavemanagement.repository.AppUserRepository;
@@ -37,181 +42,189 @@ public class LeaveRequestController {
         this.appUserRepository = appUserRepository;
     }
 
+    // 1. Submit leave request
+    @PostMapping
+    public ResponseEntity<LeaveRequestCreatedResponse> submitLeaveRequest(
+            @RequestBody LeaveRequestCreateRequest request,
+            Authentication authentication) {
+
+        String email = authenticatedEmail(authentication);
+        AppUser student = findStudent(email);
+
+        String leaveType = request.leaveType();
+        String reason = request.reason();
+
+        if (leaveType == null || leaveType.isBlank()) {
+            throw new ResponseStatusException(
+                    HttpStatus.BAD_REQUEST, "Leave type is required");
+        }
+
+        if (request.startDate() == null || request.endDate() == null) {
+            throw new ResponseStatusException(
+                    HttpStatus.BAD_REQUEST,
+                    "Start date and end date are required");
+        }
+
+        if (reason == null || reason.isBlank()) {
+            throw new ResponseStatusException(
+                    HttpStatus.BAD_REQUEST,
+                    "Reason for leave is required");
+        }
+
+        if (reason.trim().length() > 1000) {
+            throw new ResponseStatusException(
+                    HttpStatus.BAD_REQUEST,
+                    "Reason must not exceed 1000 characters");
+        }
+
+        LocalDate startDate = request.startDate();
+        LocalDate endDate = request.endDate();
+
+        if (endDate.isBefore(startDate)) {
+            throw new ResponseStatusException(
+                    HttpStatus.BAD_REQUEST,
+                    "End date cannot be before the start date");
+        }
+
+        LeaveRequest saved = leaveRequestService.submitLeaveRequest(
+                student,
+                startDate,
+                endDate,
+                leaveType.trim(),
+                reason.trim());
+
+        LeaveRequestCreatedResponse response =
+                new LeaveRequestCreatedResponse(
+                        "Leave request submitted successfully",
+                        saved.getId(),
+                        saved.getLeaveType(),
+                        saved.getStartDate().toString(),
+                        saved.getEndDate().toString(),
+                        saved.getReason(),
+                        saved.getStatus());
+
+        return ResponseEntity.status(HttpStatus.CREATED).body(response);
+    }
+
+    // 2. Get student leave requests
+    @GetMapping
+    public ResponseEntity<List<LeaveRequestResponse>>
+            getStudentLeaveRequests(Authentication authentication) {
+
+        String email = authenticatedEmail(authentication);
+        AppUser student = findStudent(email);
+
+        List<LeaveRequestResponse> result =
+                leaveRequestService
+                        .getStudentLeaveRequests(student.getId())
+                        .stream()
+                        .map(leave -> new LeaveRequestResponse(
+                                leave.getId(),
+                                leave.getLeaveType(),
+                                leave.getStartDate(),
+                                leave.getEndDate(),
+                                leave.getReason(),
+                                leave.getStatus()))
+                        .toList();
+
+        return ResponseEntity.ok(result);
+    }
+
+    // 3. Get all leave requests (Admin)
+        // 3. Get all leave requests (Admin)
+@GetMapping("/admin")
+public ResponseEntity<List<AdminLeaveRequestResponse>>
+        getAllLeaveRequests() {
+
+    try {
+        List<LeaveRequest> requests =
+                leaveRequestService.getAllLeaveRequests();
+
+        List<AdminLeaveRequestResponse> result =
+                requests.stream()
+                        .map(leave -> new AdminLeaveRequestResponse(
+                                leave.getId(),
+                                leave.getStudent().getEmail(),
+                                leave.getLeaveType(),
+                                leave.getStartDate(),
+                                leave.getEndDate(),
+                                leave.getReason(),
+                                leave.getStatus()))
+                        .toList();
+
+        return ResponseEntity.ok(result);
+
+    } catch (Exception e) {
+        throw new ResponseStatusException(
+                HttpStatus.INTERNAL_SERVER_ERROR,
+                "Unable to fetch leave requests");
+    }
+}
+
+    // 4. Update leave status (Admin)
+    @PutMapping("/{id}/status")
+    public ResponseEntity<StatusUpdateResponse> updateLeaveStatus(
+            @PathVariable Long id,
+            @RequestBody LeaveStatusUpdateRequest request) {
+
+        if (request.status() == null || request.status().isBlank()) {
+            throw new ResponseStatusException(
+                    HttpStatus.BAD_REQUEST, "Status is required");
+        }
+
+        try {
+            LeaveRequest updated =
+                    leaveRequestService.updateLeaveStatus(
+                            id, request.status());
+
+            StatusUpdateResponse response =
+                    new StatusUpdateResponse(
+                            "Leave status updated successfully",
+                            updated.getId(),
+                            updated.getStatus());
+
+            return ResponseEntity.ok(response);
+
+        } catch (IllegalArgumentException e) {
+            throw new ResponseStatusException(
+                    HttpStatus.BAD_REQUEST, e.getMessage(), e);
+        }
+    }
+
+    // 5. Get authenticated email from Keycloak JWT
     private String authenticatedEmail(Authentication authentication) {
+
         if (!(authentication instanceof JwtAuthenticationToken jwtAuth)) {
-            throw new IllegalArgumentException(
+            throw new ResponseStatusException(
+                    HttpStatus.FORBIDDEN,
                     "A valid Keycloak access token is required");
         }
 
         String email = jwtAuth.getToken().getClaimAsString("email");
 
         if (email == null || email.isBlank()) {
-            throw new IllegalArgumentException(
+            throw new ResponseStatusException(
+                    HttpStatus.FORBIDDEN,
                     "Your Keycloak account must have an email address");
         }
 
         return email.trim().toLowerCase();
     }
 
+    // 6. Find student in database
     private AppUser findStudent(String email) {
+
         AppUser student = appUserRepository.findByEmail(email)
-                .orElseThrow(() -> new IllegalArgumentException(
+                .orElseThrow(() -> new ResponseStatusException(
+                        HttpStatus.FORBIDDEN,
                         "No matching student account exists in the database"));
 
         if (!"STUDENT".equalsIgnoreCase(student.getRole())) {
-            throw new IllegalArgumentException(
+            throw new ResponseStatusException(
+                    HttpStatus.FORBIDDEN,
                     "This account is not registered as a student");
         }
 
         return student;
-    }
-
-    @PostMapping
-    public ResponseEntity<?> submitLeaveRequest(
-            @RequestBody Map<String, String> request,
-            Authentication authentication) {
-        try {
-            // The student email comes from Keycloak, not the request body.
-            String email = authenticatedEmail(authentication);
-            AppUser student = findStudent(email);
-
-            String leaveType = request.get("leaveType");
-            String startDateText = request.get("startDate");
-            String endDateText = request.get("endDate");
-            String reason = request.get("reason");
-
-            if (leaveType == null || leaveType.isBlank()) {
-                return ResponseEntity.badRequest().body(
-                        Map.of("error", "Leave type is required"));
-            }
-
-            if (startDateText == null || startDateText.isBlank()
-                    || endDateText == null || endDateText.isBlank()) {
-                return ResponseEntity.badRequest().body(
-                        Map.of("error",
-                                "Start date and end date are required"));
-            }
-
-            if (reason == null || reason.isBlank()) {
-                return ResponseEntity.badRequest().body(
-                        Map.of("error", "Reason for leave is required"));
-            }
-
-            if (reason.trim().length() > 1000) {
-                return ResponseEntity.badRequest().body(
-                        Map.of("error",
-                                "Reason must not exceed 1000 characters"));
-            }
-
-            LocalDate startDate = LocalDate.parse(startDateText);
-            LocalDate endDate = LocalDate.parse(endDateText);
-
-            if (endDate.isBefore(startDate)) {
-                return ResponseEntity.badRequest().body(
-                        Map.of("error",
-                                "End date cannot be before the start date"));
-            }
-
-            LeaveRequest saved = leaveRequestService.submitLeaveRequest(
-                    student, startDate, endDate,
-                    leaveType.trim(), reason.trim());
-
-            return ResponseEntity.status(HttpStatus.CREATED).body(Map.of(
-                    "message", "Leave request submitted successfully",
-                    "id", saved.getId(),
-                    "leaveType", saved.getLeaveType(),
-                    "startDate", saved.getStartDate().toString(),
-                    "endDate", saved.getEndDate().toString(),
-                    "reason", saved.getReason(),
-                    "status", saved.getStatus()));
-
-        } catch (DateTimeParseException e) {
-            return ResponseEntity.badRequest().body(
-                    Map.of("error",
-                            "Enter valid dates in yyyy-MM-dd format"));
-        } catch (IllegalArgumentException e) {
-            return ResponseEntity.status(HttpStatus.FORBIDDEN).body(
-                    Map.of("error", e.getMessage()));
-        } catch (Exception e) {
-            return ResponseEntity.status(
-                    HttpStatus.INTERNAL_SERVER_ERROR).body(
-                    Map.of("error", "Unable to submit leave request"));
-        }
-    }
-
-    @GetMapping
-    public ResponseEntity<?> getStudentLeaveRequests(
-            Authentication authentication) {
-        try {
-            String email = authenticatedEmail(authentication);
-            AppUser student = findStudent(email);
-
-            List<Map<String, Object>> result =
-                    leaveRequestService
-                            .getStudentLeaveRequests(student.getId())
-                            .stream()
-                            .map(leave -> Map.<String, Object>of(
-                                    "id", leave.getId(),
-                                    "leaveType", leave.getLeaveType(),
-                                    "startDate",
-                                    leave.getStartDate().toString(),
-                                    "endDate",
-                                    leave.getEndDate().toString(),
-                                    "reason", leave.getReason(),
-                                    "status", leave.getStatus()))
-                            .toList();
-
-            return ResponseEntity.ok(result);
-
-        } catch (IllegalArgumentException e) {
-            return ResponseEntity.status(HttpStatus.FORBIDDEN).body(
-                    Map.of("error", e.getMessage()));
-        } catch (Exception e) {
-            return ResponseEntity.status(
-                    HttpStatus.INTERNAL_SERVER_ERROR).body(
-                    Map.of("error", "Unable to retrieve leave requests"));
-        }
-    }
-
-    @GetMapping("/admin")
-    public ResponseEntity<?> getAllLeaveRequests() {
-        List<LeaveRequest> requests =
-                leaveRequestService.getAllLeaveRequests();
-
-        List<Map<String, Object>> result = requests.stream()
-                .map(leave -> Map.<String, Object>of(
-                        "id", leave.getId(),
-                        "studentEmail", leave.getStudent().getEmail(),
-                        "leaveType", leave.getLeaveType(),
-                        "startDate", leave.getStartDate().toString(),
-                        "endDate", leave.getEndDate().toString(),
-                        "reason", leave.getReason(),
-                        "status", leave.getStatus()))
-                .toList();
-
-        return ResponseEntity.ok(result);
-    }
-
-    @PutMapping("/{id}/status")
-    public ResponseEntity<?> updateLeaveStatus(
-            @PathVariable Long id,
-            @RequestBody Map<String, String> request) {
-        try {
-            LeaveRequest updated = leaveRequestService.updateLeaveStatus(
-                    id, request.get("status"));
-
-            return ResponseEntity.ok(Map.of(
-                    "message", "Leave status updated successfully",
-                    "id", updated.getId(),
-                    "status", updated.getStatus()));
-
-        } catch (IllegalArgumentException e) {
-            return ResponseEntity.badRequest().body(
-                    Map.of("error", e.getMessage()));
-        } catch (Exception e) {
-            return ResponseEntity.status(
-                    HttpStatus.INTERNAL_SERVER_ERROR).body(
-                    Map.of("error", "Unable to update leave status"));
-        }
     }
 }
