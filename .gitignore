@@ -46,3 +46,6 @@ application-local.properties
 # Python cache (if applicable)
 __pycache__/
 *.pyc
+
+# Allow example environment configuration
+!.env.example

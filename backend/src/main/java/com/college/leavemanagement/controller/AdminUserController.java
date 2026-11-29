@@ -1,7 +1,4 @@
-
 package com.college.leavemanagement.controller;
-
-import java.util.Map;
 
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -11,6 +8,8 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
+import com.college.leavemanagement.dto.CreateStudentRequest;
+import com.college.leavemanagement.dto.CreateStudentResponse;
 import com.college.leavemanagement.service.KeycloakUserService;
 
 @RestController
@@ -25,39 +24,32 @@ public class AdminUserController {
     }
 
     @PostMapping
-    public ResponseEntity<?> createStudent(
-            @RequestBody Map<String, String> request) {
+    public ResponseEntity<CreateStudentResponse> createStudent(
+            @RequestBody CreateStudentRequest request) {
 
-        String firstName = request.get("firstName");
-        String lastName = request.get("lastName");
-        String email = request.get("email");
-        String password = request.get("password");
+        if (request.firstName() == null || request.firstName().isBlank()
+                || request.lastName() == null || request.lastName().isBlank()
+                || request.email() == null || request.email().isBlank()
+                || request.password() == null || request.password().isBlank()) {
 
-        if (firstName == null || firstName.isBlank()
-                || lastName == null || lastName.isBlank()
-                || email == null || email.isBlank()
-                || password == null || password.isBlank()) {
-
-            return ResponseEntity.badRequest()
-                    .body(Map.of("message",
-                            "First name, last name, email and password are required"));
+            throw new IllegalArgumentException(
+                    "First name, last name, email and password are required");
         }
 
-        try {
-            String userId = keycloakUserService.createStudent(
-                    firstName, lastName, email, password);
+        String userId = keycloakUserService.createStudent(
+                request.firstName(),
+                request.lastName(),
+                request.email(),
+                request.password()
+        );
 
-            return ResponseEntity.status(HttpStatus.CREATED)
-                    .body(Map.of(
-                            "message", "Student created successfully",
-                            "userId", userId,
-                            "email", email,
-                            "role", "STUDENT"
-                    ));
+        CreateStudentResponse response = new CreateStudentResponse(
+                "Student created successfully",
+                userId,
+                request.email(),
+                "STUDENT"
+        );
 
-        } catch (IllegalArgumentException e) {
-            return ResponseEntity.badRequest()
-                    .body(Map.of("message", e.getMessage()));
-        }
+        return ResponseEntity.status(HttpStatus.CREATED).body(response);
     }
 }

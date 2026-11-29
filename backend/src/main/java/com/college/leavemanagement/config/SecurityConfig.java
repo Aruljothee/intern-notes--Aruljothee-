@@ -62,10 +62,6 @@ public class SecurityConfig {
                         "/v3/api-docs"
                 ).permitAll()
 
-                // Authentication endpoints
-                .requestMatchers("/api/auth/**")
-                .permitAll()
-
                 // Only ADMIN can create student accounts
                 .requestMatchers(
                         HttpMethod.POST,
