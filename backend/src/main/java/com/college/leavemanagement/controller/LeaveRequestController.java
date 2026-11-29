@@ -1,7 +1,6 @@
 
 package com.college.leavemanagement.controller;
 
-import java.time.LocalDate;
 import java.util.List;
 
 import org.springframework.http.HttpStatus;
@@ -28,6 +27,8 @@ import com.college.leavemanagement.entity.LeaveRequest;
 import com.college.leavemanagement.service.LeaveRequestService;
 import com.college.leavemanagement.service.StudentProvisioningService;
 
+import jakarta.validation.Valid;
+
 @RestController
 @RequestMapping("/api/leaves")
 public class LeaveRequestController {
@@ -45,52 +46,17 @@ public class LeaveRequestController {
     // 1. Submit leave request
     @PostMapping
     public ResponseEntity<LeaveRequestCreatedResponse> submitLeaveRequest(
-            @RequestBody LeaveRequestCreateRequest request,
+            @Valid @RequestBody LeaveRequestCreateRequest request,
             Authentication authentication) {
 
         AppUser student = authenticatedStudent(authentication);
 
-        String leaveType = request.leaveType();
-        String reason = request.reason();
-
-        if (leaveType == null || leaveType.isBlank()) {
-            throw new ResponseStatusException(
-                    HttpStatus.BAD_REQUEST, "Leave type is required");
-        }
-
-        if (request.startDate() == null || request.endDate() == null) {
-            throw new ResponseStatusException(
-                    HttpStatus.BAD_REQUEST,
-                    "Start date and end date are required");
-        }
-
-        if (reason == null || reason.isBlank()) {
-            throw new ResponseStatusException(
-                    HttpStatus.BAD_REQUEST,
-                    "Reason for leave is required");
-        }
-
-        if (reason.trim().length() > 1000) {
-            throw new ResponseStatusException(
-                    HttpStatus.BAD_REQUEST,
-                    "Reason must not exceed 1000 characters");
-        }
-
-        LocalDate startDate = request.startDate();
-        LocalDate endDate = request.endDate();
-
-        if (endDate.isBefore(startDate)) {
-            throw new ResponseStatusException(
-                    HttpStatus.BAD_REQUEST,
-                    "End date cannot be before the start date");
-        }
-
         LeaveRequest saved = leaveRequestService.submitLeaveRequest(
                 student,
-                startDate,
-                endDate,
-                leaveType.trim(),
-                reason.trim());
+                request.startDate(),
+                request.endDate(),
+                request.leaveType(),
+                request.reason());
 
         LeaveRequestCreatedResponse response =
                 new LeaveRequestCreatedResponse(
@@ -157,31 +123,41 @@ public class LeaveRequestController {
             @PathVariable Long id,
             @RequestBody LeaveStatusUpdateRequest request) {
 
-        if (request.status() == null || request.status().isBlank()) {
-            throw new ResponseStatusException(
-                    HttpStatus.BAD_REQUEST, "Status is required");
-        }
+        LeaveRequest updated =
+                leaveRequestService.updateLeaveStatus(
+                        id, request.status());
 
-        try {
-            LeaveRequest updated =
-                    leaveRequestService.updateLeaveStatus(
-                            id, request.status());
+        StatusUpdateResponse response =
+                new StatusUpdateResponse(
+                        "Leave status updated successfully",
+                        updated.getId(),
+                        updated.getStatus());
 
-            StatusUpdateResponse response =
-                    new StatusUpdateResponse(
-                            "Leave status updated successfully",
-                            updated.getId(),
-                            updated.getStatus());
-
-            return ResponseEntity.ok(response);
-
-        } catch (IllegalArgumentException e) {
-            throw new ResponseStatusException(
-                    HttpStatus.BAD_REQUEST, e.getMessage(), e);
-        }
+        return ResponseEntity.ok(response);
     }
 
-    // 5. Authenticate and provision student
+    // 5. Cancel own pending leave request (Student)
+    @PutMapping("/{id}/cancel")
+    public ResponseEntity<StatusUpdateResponse> cancelLeaveRequest(
+            @PathVariable Long id,
+            Authentication authentication) {
+
+        AppUser student = authenticatedStudent(authentication);
+
+        LeaveRequest cancelled =
+                leaveRequestService.cancelStudentLeaveRequest(
+                        id, student.getId());
+
+        StatusUpdateResponse response =
+                new StatusUpdateResponse(
+                        "Leave request cancelled successfully",
+                        cancelled.getId(),
+                        cancelled.getStatus());
+
+        return ResponseEntity.ok(response);
+    }
+
+    // 6. Authenticate and provision student
     private AppUser authenticatedStudent(
             Authentication authentication) {
 

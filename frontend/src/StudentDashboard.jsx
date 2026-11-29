@@ -3,7 +3,7 @@ import { useState } from 'react'
 import './StudentDashboard.css'
 import keycloak from './keycloak'
 
-const API_URL = '/api/leaves';
+const API_URL = '/api/leaves'
 
 function StudentDashboard({ email, onLogout }) {
   const [activeSection, setActiveSection] = useState('dashboard')
@@ -16,8 +16,9 @@ function StudentDashboard({ email, onLogout }) {
   const [requests, setRequests] = useState([])
   const [loading, setLoading] = useState(false)
   const [loadingRequests, setLoadingRequests] = useState(false)
+  const [cancellingId, setCancellingId] = useState(null)
 
-  // Attach the Keycloak access token to authenticated API requests.
+  // Attach Keycloak access token to authenticated API requests
   async function authorizedFetch(url, options = {}) {
     if (!keycloak.authenticated || !keycloak.token) {
       throw new Error('Your session has expired. Please log in again.')
@@ -38,16 +39,21 @@ function StudentDashboard({ email, onLogout }) {
     })
   }
 
+  // Handle API responses and errors
   async function readResponse(response) {
     const data = await response.json().catch(() => ({}))
 
     if (!response.ok) {
       if (response.status === 401) {
-        throw new Error('Session expired or token invalid. Please log in again.')
+        throw new Error(
+          'Session expired or token invalid. Please log in again.'
+        )
       }
 
       if (response.status === 403) {
-        throw new Error('You do not have permission to perform this action.')
+        throw new Error(
+          'You do not have permission to perform this action.'
+        )
       }
 
       throw new Error(
@@ -82,6 +88,7 @@ function StudentDashboard({ email, onLogout }) {
     },
   ]
 
+  // Load current student's leave requests
   async function loadRequests() {
     setLoadingRequests(true)
     setMessage('')
@@ -102,6 +109,54 @@ function StudentDashboard({ email, onLogout }) {
     }
   }
 
+  // Cancel a pending leave request
+  async function handleCancelRequest(requestId) {
+    const confirmed = window.confirm(
+      'Are you sure you want to cancel this leave request?'
+    )
+
+    if (!confirmed) {
+      return
+    }
+
+    setCancellingId(requestId)
+    setMessage('')
+    setMessageType('')
+
+    try {
+      const response = await authorizedFetch(
+        `${API_URL}/${requestId}/cancel`,
+        {
+          method: 'PUT',
+        }
+      )
+
+      const data = await readResponse(response)
+
+      // Update the request status in the UI
+      setRequests((previousRequests) =>
+        previousRequests.map((request) =>
+          request.id === requestId
+            ? { ...request, status: 'CANCELLED' }
+            : request
+        )
+      )
+
+      setMessage(
+        data.message || 'Leave request cancelled successfully!'
+      )
+      setMessageType('success')
+    } catch (error) {
+      setMessage(
+        error.message || 'Unable to cancel leave request.'
+      )
+      setMessageType('error')
+    } finally {
+      setCancellingId(null)
+    }
+  }
+
+  // Navigate between dashboard sections
   async function handleSectionChange(section) {
     setActiveSection(section)
     setMessage('')
@@ -112,6 +167,7 @@ function StudentDashboard({ email, onLogout }) {
     }
   }
 
+  // Submit a new leave request
   async function handleSubmit(event) {
     event.preventDefault()
     setMessage('')
@@ -154,7 +210,9 @@ function StudentDashboard({ email, onLogout }) {
 
       const data = await readResponse(response)
 
-      setMessage(data.message || 'Leave request submitted successfully!')
+      setMessage(
+        data.message || 'Leave request submitted successfully!'
+      )
       setMessageType('success')
 
       setLeaveType('Casual Leave')
@@ -174,6 +232,8 @@ function StudentDashboard({ email, onLogout }) {
 
   return (
     <div className="student-dashboard">
+
+      {/* Navigation bar */}
       <header className="dashboard-navbar">
         <div className="brand">
           <span className="brand-icon">CL</span>
@@ -190,12 +250,21 @@ function StudentDashboard({ email, onLogout }) {
       </header>
 
       <main className="dashboard-content">
+
+        {/* Student Dashboard */}
         {activeSection === 'dashboard' && (
           <>
             <div className="dashboard-welcome">
-              <span className="dashboard-eyebrow">STUDENT PORTAL</span>
+              <span className="dashboard-eyebrow">
+                STUDENT PORTAL
+              </span>
+
               <h1>Student Dashboard</h1>
-              <p className="welcome-text">Welcome, {email}!</p>
+
+              <p className="welcome-text">
+                Welcome, {email}!
+              </p>
+
               <p>
                 Manage your college leave requests from one place.
               </p>
@@ -203,15 +272,24 @@ function StudentDashboard({ email, onLogout }) {
 
             <div className="dashboard-cards">
               {cards.map((card) => (
-                <div className="dashboard-card" key={card.section}>
-                  <span className="card-icon">{card.icon}</span>
+                <div
+                  className="dashboard-card"
+                  key={card.section}
+                >
+                  <span className="card-icon">
+                    {card.icon}
+                  </span>
+
                   <h2>{card.title}</h2>
+
                   <p>{card.description}</p>
 
                   <button
                     className="dashboard-action"
                     type="button"
-                    onClick={() => handleSectionChange(card.section)}
+                    onClick={() =>
+                      handleSectionChange(card.section)
+                    }
                   >
                     {card.button}
                   </button>
@@ -221,34 +299,63 @@ function StudentDashboard({ email, onLogout }) {
           </>
         )}
 
+        {/* Apply for Leave */}
         {activeSection === 'apply' && (
           <section className="dashboard-panel">
+
             <button
               className="back-button"
               type="button"
-              onClick={() => handleSectionChange('dashboard')}
+              onClick={() =>
+                handleSectionChange('dashboard')
+              }
             >
               ← Back to Dashboard
             </button>
 
             <h1>Apply for Leave</h1>
-            <p>Fill in the details below to apply for leave.</p>
 
-            <form className="leave-form" onSubmit={handleSubmit}>
-              <label htmlFor="leaveType">Leave Type</label>
+            <p>
+              Fill in the details below to apply for leave.
+            </p>
+
+            <form
+              className="leave-form"
+              onSubmit={handleSubmit}
+            >
+              <label htmlFor="leaveType">
+                Leave Type
+              </label>
+
               <select
                 id="leaveType"
                 value={leaveType}
-                onChange={(event) => setLeaveType(event.target.value)}
+                onChange={(event) =>
+                  setLeaveType(event.target.value)
+                }
                 required
               >
-                <option value="Casual Leave">Casual Leave</option>
-                <option value="Medical Leave">Medical Leave</option>
-                <option value="Emergency Leave">Emergency Leave</option>
-                <option value="Other">Other</option>
+                <option value="Casual Leave">
+                  Casual Leave
+                </option>
+
+                <option value="Medical Leave">
+                  Medical Leave
+                </option>
+
+                <option value="Emergency Leave">
+                  Emergency Leave
+                </option>
+
+                <option value="Other">
+                  Other
+                </option>
               </select>
 
-              <label htmlFor="startDate">Start Date</label>
+              <label htmlFor="startDate">
+                Start Date
+              </label>
+
               <input
                 id="startDate"
                 type="date"
@@ -265,21 +372,34 @@ function StudentDashboard({ email, onLogout }) {
                 required
               />
 
-              <label htmlFor="endDate">End Date</label>
+              <label htmlFor="endDate">
+                End Date
+              </label>
+
               <input
                 id="endDate"
                 type="date"
                 value={endDate}
-                min={startDate || new Date().toLocaleDateString('en-CA')}
-                onChange={(event) => setEndDate(event.target.value)}
+                min={
+                  startDate ||
+                  new Date().toLocaleDateString('en-CA')
+                }
+                onChange={(event) =>
+                  setEndDate(event.target.value)
+                }
                 required
               />
 
-              <label htmlFor="reason">Reason for Leave</label>
+              <label htmlFor="reason">
+                Reason for Leave
+              </label>
+
               <textarea
                 id="reason"
                 value={reason}
-                onChange={(event) => setReason(event.target.value)}
+                onChange={(event) =>
+                  setReason(event.target.value)
+                }
                 placeholder="Explain why you need leave"
                 rows="4"
                 maxLength="500"
@@ -291,7 +411,9 @@ function StudentDashboard({ email, onLogout }) {
                 type="submit"
                 disabled={loading}
               >
-                {loading ? 'Submitting...' : 'Submit Leave Request'}
+                {loading
+                  ? 'Submitting...'
+                  : 'Submit Leave Request'}
               </button>
 
               {message && (
@@ -308,12 +430,16 @@ function StudentDashboard({ email, onLogout }) {
           </section>
         )}
 
+        {/* My Leave Requests */}
         {activeSection === 'requests' && (
           <section className="dashboard-panel">
+
             <button
               className="back-button"
               type="button"
-              onClick={() => handleSectionChange('dashboard')}
+              onClick={() =>
+                handleSectionChange('dashboard')
+              }
             >
               ← Back to Dashboard
             </button>
@@ -324,31 +450,55 @@ function StudentDashboard({ email, onLogout }) {
               <p>Loading your leave requests...</p>
             ) : requests.length === 0 ? (
               <p>
-                {message || 'You have not submitted any leave requests yet.'}
+                {message ||
+                  'You have not submitted any leave requests yet.'}
               </p>
             ) : (
               <div className="leave-request-list">
                 {requests.map((request) => (
-                  <article className="leave-request-item" key={request.id}>
+                  <article
+                    className="leave-request-item"
+                    key={request.id}
+                  >
                     <h2>{request.leaveType}</h2>
+
                     <p>
                       <strong>From:</strong> {request.startDate}
                     </p>
+
                     <p>
                       <strong>To:</strong> {request.endDate}
                     </p>
+
                     <p>
                       <strong>Reason:</strong> {request.reason}
                     </p>
+
                     <p>
                       <strong>Status:</strong> {request.status}
                     </p>
+
+                    {/* Cancel button appears only for PENDING requests */}
+                    {request.status?.toUpperCase() === 'PENDING' && (
+                      <button
+                        className="cancel-request-button"
+                        type="button"
+                        onClick={() =>
+                          handleCancelRequest(request.id)
+                        }
+                        disabled={cancellingId === request.id}
+                      >
+                        {cancellingId === request.id
+                          ? 'Cancelling...'
+                          : 'Cancel Request'}
+                      </button>
+                    )}
                   </article>
                 ))}
               </div>
             )}
 
-            {message && !loadingRequests && requests.length > 0 && (
+            {message && !loadingRequests && (
               <p
                 role="status"
                 className={`leave-message ${messageType}`}
@@ -359,12 +509,16 @@ function StudentDashboard({ email, onLogout }) {
           </section>
         )}
 
+        {/* Leave Status */}
         {activeSection === 'status' && (
           <section className="dashboard-panel">
+
             <button
               className="back-button"
               type="button"
-              onClick={() => handleSectionChange('dashboard')}
+              onClick={() =>
+                handleSectionChange('dashboard')
+              }
             >
               ← Back to Dashboard
             </button>
@@ -374,14 +528,21 @@ function StudentDashboard({ email, onLogout }) {
             {loadingRequests ? (
               <p>Loading leave statuses...</p>
             ) : requests.length === 0 ? (
-              <p>{message || 'No leave requests to display yet.'}</p>
+              <p>
+                {message || 'No leave requests to display yet.'}
+              </p>
             ) : (
               requests.map((request) => (
-                <article className="leave-request-item" key={request.id}>
+                <article
+                  className="leave-request-item"
+                  key={request.id}
+                >
                   <h2>{request.leaveType}</h2>
+
                   <p>
                     {request.startDate} to {request.endDate}
                   </p>
+
                   <p>
                     <strong>Status:</strong> {request.status}
                   </p>
@@ -389,7 +550,7 @@ function StudentDashboard({ email, onLogout }) {
               ))
             )}
 
-            {message && !loadingRequests && requests.length > 0 && (
+            {message && !loadingRequests && (
               <p
                 role="status"
                 className={`leave-message ${messageType}`}
@@ -401,9 +562,11 @@ function StudentDashboard({ email, onLogout }) {
         )}
       </main>
 
+      {/* Footer */}
       <footer className="dashboard-footer">
         © 2026 CampusLeave · College Leave Management System
       </footer>
+
     </div>
   )
 }

@@ -329,3 +329,25 @@
     max-width: 100%;
   }
 }
+
+/* Student leave cancellation button */
+.cancel-request-button {
+  background-color: #dc3545;
+  color: #ffffff;
+  border: none;
+  padding: 10px 18px;
+  border-radius: 6px;
+  cursor: pointer;
+  font-weight: 600;
+  margin-top: 10px;
+  transition: background-color 0.2s ease;
+}
+
+.cancel-request-button:hover {
+  background-color: #b02a37;
+}
+
+.cancel-request-button:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}

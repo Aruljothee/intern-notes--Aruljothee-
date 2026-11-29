@@ -62,6 +62,10 @@ public class SecurityConfig {
                         "/v3/api-docs"
                 ).permitAll()
 
+                // Public Actuator health check
+                .requestMatchers("/actuator/health")
+                .permitAll()
+
                 // Only ADMIN can create student accounts
                 .requestMatchers(
                         HttpMethod.POST,

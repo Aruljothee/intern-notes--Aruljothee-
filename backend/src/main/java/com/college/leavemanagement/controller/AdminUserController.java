@@ -1,3 +1,4 @@
+
 package com.college.leavemanagement.controller;
 
 import org.springframework.http.HttpStatus;
@@ -12,6 +13,8 @@ import com.college.leavemanagement.dto.CreateStudentRequest;
 import com.college.leavemanagement.dto.CreateStudentResponse;
 import com.college.leavemanagement.service.KeycloakUserService;
 
+import jakarta.validation.Valid;
+
 @RestController
 @RequestMapping("/api/admin/users")
 @CrossOrigin(origins = "http://localhost:5173")
@@ -25,16 +28,7 @@ public class AdminUserController {
 
     @PostMapping
     public ResponseEntity<CreateStudentResponse> createStudent(
-            @RequestBody CreateStudentRequest request) {
-
-        if (request.firstName() == null || request.firstName().isBlank()
-                || request.lastName() == null || request.lastName().isBlank()
-                || request.email() == null || request.email().isBlank()
-                || request.password() == null || request.password().isBlank()) {
-
-            throw new IllegalArgumentException(
-                    "First name, last name, email and password are required");
-        }
+            @Valid @RequestBody CreateStudentRequest request) {
 
         String userId = keycloakUserService.createStudent(
                 request.firstName(),
